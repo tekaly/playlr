@@ -528,7 +528,32 @@ abstract class AppAudioPlayer implements AppOrSongAudioPlayer {
       oldPlayer.dispose();
       _players.removeAt(0);
     }
+    _releasePreviousOnceLoaded(impl);
     return impl;
+  }
+
+  /// The players before [impl] (stopped by the callers) are disposed once
+  /// [impl] is loaded, or failed to: a loaded song holds its whole content
+  /// (on the web, its media element a decoded copy too), only the current
+  /// one is kept. Until then the pool length applies.
+  void _releasePreviousOnceLoaded(SongAudioPlayerImpl impl) {
+    var previous = _players.where((player) => player != impl).toList();
+    if (previous.isEmpty) {
+      return;
+    }
+    void release() {
+      for (var player in previous) {
+        // Never the current one.
+        if (identical(player, _currentPlayer)) {
+          continue;
+        }
+        if (_players.remove(player) && !player.disposed) {
+          player.dispose();
+        }
+      }
+    }
+
+    impl.loaded.then((_) => release(), onError: (Object _) => release());
   }
 
   /// Create a new audio player instance from bytes

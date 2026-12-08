@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:playlr_audio_player/src/import.dart';
 // ignore: implementation_imports
 import 'package:playlr_audio_player/src/player/player.dart';
+import 'package:playlr_audio_player_just_audio/src/player/object_url.dart';
 import 'package:playlr_audio_player_just_audio/src/player/source.dart';
 
 /// Not read: the just_audio events are traced through
@@ -66,16 +67,37 @@ class JustAudioPlayerImpl extends SongAudioPlayerImpl
     return Future<void>.value();
   }
 
+  /// The object url played on the web ([JustAudioPlayerImpl.fromBytes]),
+  /// revoked at [dispose].
+  final String? _objectUrl;
+
   /// Creates a new instance of [JustAudioPlayerImpl] from bytes.
+  ///
+  /// On the web, played through the object url of a `Blob` of them, not
+  /// the base64 data url just_audio makes of a `StreamAudioSource` (several
+  /// copies of the file held in the page).
   JustAudioPlayerImpl.fromBytes(Uint8List bytes)
-    : this._(JustAudioBytesSource(bytes), 'fromBytes(${bytes.length})');
+    : this._fromBytes(bytes, audioBytesObjectUrl(bytes));
+
+  JustAudioPlayerImpl._fromBytes(Uint8List bytes, String? objectUrl)
+    : this._(
+        objectUrl != null
+            ? AudioSource.uri(Uri.parse(objectUrl))
+            : JustAudioBytesSource(bytes),
+        'fromBytes(${bytes.length})',
+        objectUrl: objectUrl,
+      );
 
   /// Creates a new instance of [JustAudioPlayerImpl] streaming [uri] (http
   /// `Range` requests when the server supports them).
   JustAudioPlayerImpl.fromUri(Uri uri)
     : this._(AudioSource.uri(uri), 'fromUri($uri)');
 
-  JustAudioPlayerImpl._(AudioSource source, String debugLabel) {
+  JustAudioPlayerImpl._(
+    AudioSource source,
+    String debugLabel, {
+    String? objectUrl,
+  }) : _objectUrl = objectUrl {
     if (debugPlayerDumpWriteLn != null) {
       debugPlayerDumpWriteLn!('JustAudioPlayerImpl.$debugLabel');
     }
@@ -209,7 +231,13 @@ class JustAudioPlayerImpl extends SongAudioPlayerImpl
   @override
   void dispose() {
     super.dispose();
-    jaAudioPlayer.dispose();
+    var disposing = jaAudioPlayer.dispose();
+    var objectUrl = _objectUrl;
+    if (objectUrl != null) {
+      // Once the media element let it go: a range read after the revoke
+      // would fail.
+      unawaited(disposing.whenComplete(() => revokeAudioObjectUrl(objectUrl)));
+    }
   }
 
   @override

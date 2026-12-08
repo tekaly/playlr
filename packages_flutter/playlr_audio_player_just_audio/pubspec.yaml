@@ -23,6 +23,8 @@ dependencies:
   just_audio_mpv:
   just_audio_windows:
   synchronized: ">=3.4.1"
+  # The Blob object url of the bytes played on the web
+  web: ">=1.0.0"
 dev_dependencies:
   flutter_test:
     sdk: flutter
